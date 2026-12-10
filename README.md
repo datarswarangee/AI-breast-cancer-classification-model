@@ -2,7 +2,7 @@
 
 MyMedAI is a research-oriented machine learning project that investigates the classification of breast cancer molecular subtypes using gene expression data. It uses publicly available TCGA breast cancer data to compare machine learning models and provides a dashboard for exploring model outputs and evaluation results.
 
-**Project status:** Internal model evaluation completed; independent external validation is in progress.
+**Project status:** Internal model evaluation completed; independent external validation on GSE96058 (3,273 SCAN-B tumours) completed.
 
 > **My Med** is an educational and research prototype. It is not a clinically validated diagnostic system and must not be used to make medical decisions, recommend treatments, or replace professional medical assessment.
 
@@ -124,25 +124,71 @@ The project includes a dashboard implemented in `app/dashboard.py`.
 
 The dashboard is intended to make the model's analysis outputs easier to inspect and interpret. Its current implementation should be treated as a research interface, not a clinical decision-support system.
 
-To run the dashboard, use the launch command appropriate to the installed framework and the existing project configuration.
+The dashboard is built with Streamlit. It covers the dataset overview, patient-grouped cross-validation, out-of-fold evaluation, feature selection, subtype-level performance, gene explainability, an individual sample explorer and the GSE96058 external-validation results. To run it, use `python -m streamlit run app/dashboard.py`.
 
 ## External Validation
 
-Independent evaluation is currently being investigated.
+The final fitted Logistic Regression pipeline (`models/candidate/explainable_logistic_regression.joblib`, trained on TCGA only) was evaluated **without refitting** on **GSE96058**, an independent population-based Swedish cohort (SCAN-B) profiled by Illumina RNA-seq.
 
-The project has inspected **GSE115577**, a breast cancer expression dataset based on Affymetrix microarrays. However, its measurement platform and preprocessing differ from the TCGA RNA-seq data used by the current model. Directly applying the model to these values would not constitute a defensible external validation without additional justification.
+Script: `src/external_validation_gse96058.py` · Outputs: `reports/external_validation/GSE96058/`
 
-The project is therefore investigating **GSE96058** as another candidate dataset. Its sample metadata and available expression files are being inspected before selecting the appropriate data and evaluation procedure.
+### Choice of dataset
 
-External validation will only be reported after:
+**GSE115577** was inspected first but not used: it is Affymetrix microarray data, so applying an RNA-seq-trained model to it would not be a defensible external validation. **GSE96058** uses RNA-seq and supplies PAM50 subtype labels for every sample, so it was selected.
 
-- Expression measurements and gene identifiers have been checked.
-- Subtype labels have been matched to the correct samples.
-- Preprocessing and measurement-platform compatibility have been assessed.
-- Patient overlap and potential data leakage have been considered.
-- Evaluation metrics and limitations have been documented.
+### Validation checks
 
-**No external-validation performance is claimed at this stage.**
+| Check | Result |
+|---|---|
+| Expression measurements | `GSE96058_gene_expression_3273_samples_and_136_replicates_transformed.csv.gz`: 30,865 genes, values log2(FPKM + 0.1) |
+| Sample–label matching | All 3,409 expression columns matched one-to-one to GEO sample titles (0 unmatched either way) |
+| Technical replicates | 136 replicate columns (`...repl`) excluded, so each tumour is counted once → **3,273 tumours** |
+| Duplicate cases | 0 duplicated SCAN-B case identifiers among evaluated samples |
+| Patient overlap / leakage | Independent cohorts (TCGA, USA vs SCAN-B, Sweden); 0 identifier overlap with the TCGA training manifest; model loaded from disk and never refitted; no GSE96058 labels used before scoring |
+| Gene identifiers | Of the model's 500 selected genes, 470 matched by exact symbol and 21 outdated TCGA symbols were resolved through unique HGNC previous-symbol entries (e.g. ORC1L → ORC1, CTPS → CTPS1). 9 genes were unavailable, mostly LOC/FLJ/non-coding loci, and were set to the cohort mean (z = 0) |
+| Missing values | 0 missing expression values in the matched genes |
+| Platform compatibility | Both cohorts use Illumina RNA-seq (GSE96058: 2,969 HiSeq 2000, 304 NextSeq 500), but quantification differs: TCGA uses log2(RSEM + 1) and GSE96058 uses log2(FPKM + 0.1) |
+
+**Harmonisation (primary analysis):** each model gene was z-scored within GSE96058 using unlabelled cohort statistics. In effect, the TCGA scaling step is replaced by GSE96058's own mean and standard deviation. The fitted classifier coefficients are unchanged. Two sensitivity analyses are also reported: exact-symbol matching only, and the unchanged pipeline applied to the raw GSE96058 scale.
+
+### Results
+
+Reference subtype distribution: LumA 1,657 · LumB 729 · Basal 339 · Her2 327 · Normal 221.
+
+| Metric | Primary: cohort-standardised | Exact symbols only | Raw scale (no harmonisation) |
+|---|---:|---:|---:|
+| Accuracy | **0.852** (0.840–0.864) | 0.849 (0.837–0.860) | 0.538 (0.533–0.544) |
+| Balanced accuracy | **0.811** (0.793–0.830) | 0.804 (0.786–0.822) | 0.283 (0.270–0.297) |
+| Macro F1 | **0.814** (0.797–0.830) | 0.809 (0.793–0.826) | 0.228 (0.215–0.241) |
+| Weighted F1 | **0.853** (0.841–0.865) | 0.850 (0.838–0.861) | 0.413 (0.406–0.421) |
+
+The brackets show 95% confidence intervals from 1,000 stratified bootstrap resamples.
+
+**Per-subtype results (primary analysis):**
+
+| Subtype | Precision | Recall | F1 | n |
+|---|---:|---:|---:|---:|
+| Basal | 0.952 | 0.879 | 0.914 | 339 |
+| Her2 | 0.902 | 0.731 | 0.807 | 327 |
+| LumA | 0.867 | 0.931 | 0.898 | 1,657 |
+| LumB | 0.894 | 0.738 | 0.808 | 729 |
+| Normal | 0.548 | 0.778 | 0.643 | 221 |
+
+By instrument, macro F1 was 0.811 on HiSeq 2000 (n = 2,969) and 0.841 on NextSeq 500 (n = 304).
+
+### Interpretation
+
+- The model transferred to an independent RNA-seq cohort with a moderate drop from internal cross-validation: macro F1 0.916 → 0.814 and accuracy 0.917 → 0.852.
+- The main errors match the internal analysis: LumB is often predicted as LumA (170 of 729), and Normal-like has low precision. In particular, 88 LumA and 34 Basal tumours were predicted as Normal-like.
+- Without scale harmonisation the model is not usable. It predicted no Basal tumours and almost everything as LumA or Normal. Cross-platform preprocessing is therefore an essential part of the method, not an optional step.
+- Within-cohort standardisation uses the whole cohort's unlabelled gene distribution. It assumes a broadly similar subtype mix to TCGA, so it is not applicable to single new samples as-is.
+- The reference labels are PAM50 calls produced by the GSE96058 submitters, not an independent ground truth. These results measure agreement with another PAM50 classifier, not clinical accuracy.
+
+To reproduce, extract `data/external.zip` and download the expression file and the HGNC symbol table (see [Running the Project](#running-the-project)), then run:
+
+```powershell
+python src/external_validation_gse96058.py
+```
 
 ## Project Structure
 
@@ -158,14 +204,18 @@ MyMedAI/
 │   ├── processed_candidate/
 │   └── external/
 │       ├── GSE115577/
-│       └── GSE96058/
+│       ├── GSE96058/
+│       └── HGNC/
 ├── models/
 │   ├── baseline_logistic_regression.joblib
 │   └── explainable_logistic_regression.joblib
 ├── reports/
+│   ├── candidate/
 │   └── external_validation/
+│       └── GSE96058/
 ├── src/
 ├── .venv/
+├── requirements.txt
 └── README.md
 ```
 
@@ -178,7 +228,7 @@ The `.venv/` directory is a local Python environment and should not be committed
 - Windows, macOS, or Linux
 - Python 3.11 (the current development environment uses Python 3.11)
 - Git
-- Required Python packages from the project's dependency list
+- Python packages listed in `requirements.txt`
 
 ### Setup on Windows
 
@@ -190,13 +240,13 @@ python -m venv .venv
 python -m pip install --upgrade pip
 ```
 
-Install dependencies using the project's dependency file if available:
+Install the pinned dependencies (tested with Python 3.11.9):
 
 ```powershell
 python -m pip install -r requirements.txt
 ```
 
-If `requirements.txt` has not yet been created, generate and verify a project-specific dependency list before following this installation step.
+The saved models were created with scikit-learn 1.9.1. Use the same version when loading them.
 
 ## Running the Project
 
@@ -206,13 +256,32 @@ Activate the virtual environment:
 .\.venv\Scripts\Activate.ps1
 ```
 
-Launch the dashboard using the command supported by the existing application framework. For example, if the application uses Streamlit:
+The datasets are stored as archives in `data/`. Extract them in place before running any script:
+
+```powershell
+Expand-Archive data\processed_candidate.zip -DestinationPath data
+Expand-Archive data\external.zip -DestinationPath data
+```
+
+The GSE96058 expression file (~590 MB) and the HGNC symbol table are not included in the archives. Download them from their public sources:
+
+```powershell
+Invoke-WebRequest https://ftp.ncbi.nlm.nih.gov/geo/series/GSE96nnn/GSE96058/suppl/GSE96058_gene_expression_3273_samples_and_136_replicates_transformed.csv.gz -OutFile data\external\GSE96058\GSE96058_gene_expression_3273_samples_and_136_replicates_transformed.csv.gz
+New-Item -ItemType Directory -Force data\external\HGNC
+Invoke-WebRequest https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt -OutFile data\external\HGNC\hgnc_complete_set.txt
+```
+
+Run the external validation (about 5 minutes; it streams the large expression file):
+
+```powershell
+python src/external_validation_gse96058.py
+```
+
+Launch the Streamlit dashboard. Section 11 shows the external-validation results:
 
 ```powershell
 python -m streamlit run app/dashboard.py
 ```
-
-Use this example only if Streamlit is the framework actually used by `app/dashboard.py`.
 
 Model retraining and evaluation should use the project's existing scripts and verified data paths. Do not retrain or overwrite saved models unless the experiment is intended to do so.
 
@@ -221,7 +290,9 @@ Model retraining and evaluation should use the project's existing scripts and ve
 - The project is a research prototype, not a clinically validated medical device.
 - Subtype labels depend on the source dataset and its annotation methodology.
 - Multiple samples from a patient require grouped evaluation to avoid leakage.
-- Internal cross-validation is not a substitute for independent external validation.
+- Internal cross-validation is not a substitute for independent external validation. External validation was performed on one cohort (GSE96058). Performance on other populations, platforms and laboratory protocols is unknown.
+- External validation required within-cohort standardisation to reconcile RNA-seq quantification differences. The model is therefore not directly applicable to a single new sample without a suitable reference cohort.
+- External reference labels are algorithmic PAM50 calls, so the reported results measure agreement between classifiers rather than agreement with clinical diagnosis.
 - Differences in expression platforms and normalization can substantially affect model transferability.
 - Selected genes are model features and should not automatically be interpreted as causal biomarkers.
 - Treatment response, prognosis, and treatment recommendations are outside the scope of the current validated functionality.
@@ -256,8 +327,11 @@ MyMedAI should be used for educational exploration and research methodology deve
 3. **GSE115577.** Tumor and tumour-adjacent gene expression in the Nurses' Health Study cohorts.  
    https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE115577
 
-4. **GSE96058.** Breast cancer gene expression dataset.  
+4. **GSE96058.** Brueffer C, et al. Clinical value of RNA sequencing–based classifiers for prediction of the five conventional breast cancer biomarkers: a report from the population-based multicenter Sweden Cancerome Analysis Network—Breast Initiative. *JCO Precision Oncology* 2018.  
    https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE96058
+
+5. **HGNC.** HUGO Gene Nomenclature Committee complete gene set (used to resolve previous gene symbols).  
+   https://www.genenames.org/
 
 ## Author
 
