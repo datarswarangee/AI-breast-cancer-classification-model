@@ -312,9 +312,7 @@ Saved model files may depend on specific versions of scikit-learn and other libr
 
 ## Ethical Considerations
 
-Medical AI research requires careful handling of uncertainty, dataset bias, class imbalance, and generalizability. Results from public datasets may not transfer to different populations, institutions, or clinical settings.
-
-MyMedAI should be used for educational exploration and research methodology development only. Any future clinical application would require appropriate independent validation, clinical review, regulatory assessment, and evaluation of safety and fairness.
+Medical AI research requires careful handling of uncertainty, dataset bias, class imbalance, and generalizability. Results from public datasets may not transfer to different populations, institutions, or clinical settings. This Project should be used for educational exploration and research methodology development only. 
 
 ## References
 
