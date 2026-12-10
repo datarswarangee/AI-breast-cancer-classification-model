@@ -1,0 +1,38 @@
+{
+  "geo_samples_in_series_matrices": 3409,
+  "geo_platforms": {
+    "GPL11154": 3069,
+    "GPL18573": 340
+  },
+  "expression_file_genes": 30865,
+  "expression_file_columns": 3409,
+  "technical_replicate_columns_excluded": 136,
+  "expression_samples_without_metadata": 0,
+  "metadata_samples_without_expression": 0,
+  "duplicate_scanb_case_ids": 0,
+  "identifier_overlap_with_tcga_training": 0,
+  "reference_label_counts_before_filter": {
+    "LumA": 1657,
+    "LumB": 729,
+    "Basal": 339,
+    "Her2": 327,
+    "Normal": 221
+  },
+  "samples_excluded_missing_or_unknown_label": 0,
+  "evaluated_samples": 3273,
+  "selected_genes_exact_symbol_match": 470,
+  "selected_genes_hgnc_previous_symbol_match": 21,
+  "selected_genes_missing": 9,
+  "selected_genes_missing_list": [
+    "LOC100127888",
+    "NCRNA00162",
+    "FLJ45983",
+    "LOC572558",
+    "LOC728264",
+    "KIAA1370",
+    "EPR1",
+    "LOC145837",
+    "LOC100190939"
+  ],
+  "missing_expression_cells_in_selected_genes": 0
+}

@@ -1,0 +1,6 @@
+,Predicted_Basal,Predicted_Her2,Predicted_LumA,Predicted_LumB,Predicted_Normal
+Actual_Basal,0,9,14,0,316
+Actual_Her2,0,35,217,0,75
+Actual_LumA,0,0,1656,0,1
+Actual_LumB,0,1,722,3,3
+Actual_Normal,0,0,154,0,67

@@ -1,0 +1,6 @@
+subtype,reference_count,predicted_cohort_standardized,predicted_exact_symbols_only,predicted_raw_scale
+Basal,339,313,312,0
+Her2,327,265,253,45
+LumA,1657,1779,1797,2763
+LumB,729,602,596,3
+Normal,221,314,315,462
